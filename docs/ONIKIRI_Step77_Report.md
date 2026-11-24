@@ -345,3 +345,108 @@ enforcement를 켠 다음의 이야기다.
 
 이번에 그것을 깬 것은 측정이 아니라 **사용자의 반문**이었다. 기록(62 §8)에 답이
 처음부터 있었는데 읽지 않고 추정을 이어 붙였다.
+
+## 9. 노트 20 실기 2차 — 76·77단계 확인과 §5.1의 미결 셋
+
+1차(§5)는 사람이 보고 적은 기록이고, 이번은 **adb로 직접 몰아서** 쟀다. 70단계가
+비워둔 E3까지 닫혔다.
+
+### 9.1 76·77단계가 실물 화면에서 그대로 보인다
+
+| | 결과 |
+|---|---|
+| **76단계 노트판** | "혼 정수 초과 · 파편 +40"이 **불투명 판** 위. 판 위아래로는 상점 글자가 딤 너머로 비치는데 **노트 줄 영역만 깨끗하다** (`step76_note20_noteplate.png`) |
+| **77단계 전설 넘침** | `파편 440 · 희귀 5 · 영웅 4 · 전설 1` 판에서 **"전설 초과 · 파편 +240"**이 **맨 앞**, "혼 정수 초과 · 파편 +200"이 뒤 (`step77_note20_legendary_overflow.png`) |
+
+77단계 조건(전설 둘 다 상한)은 세이브로 만들었다 — `legendaryYodoCopies = [4,4]`
+(`MaxCopies` 4) · `yodoTiers` 전부 10(`MaxTier`) · `yodoSummonXp = 1400`. 마지막은
+소환 Lv.18이고 전설 13.8%라 10연 한 번에 77.3% 확률로 나온다. **첫 10연에 나왔다.**
+
+### 9.2 C1 MISS 겹침 — **통과**
+
+70단계가 고친 자리다(`DamageNumberSpawner.MissTextRise`). 주석에 적힌 증상은
+`"367,8MISS,736"처럼 겹쳤다`였다. 16장 연속 촬영해 두 장에서 잡았고, 둘 다 겹치지
+않는다 (`step77_note20_miss_no_overlap.png`):
+
+```
+      MISS            <- 회색, 한 줄 위에 독립
+   52,560,737
+3,351,641,857
+```
+
+### 9.3 E3 프레임 — **통과**, 70단계가 못 뽑은 값
+
+70단계는 "SurfaceFlinger 레이어 조회가 빈 값을 돌려줬다"로 보류했다. 원인은
+**레이어를 잘못 물었다**는 것이다 — 목록의 `SurfaceView[...]@0#659`가 아니라
+Unity가 실제로 그리는 쪽은 **`SurfaceView[...]@0(BLAST)#660`**이고, `--latency`는
+이 레이어에 대해서도 비어 있으므로 **`--timestats`를 써야 한다.**
+
+```
+dumpsys SurfaceFlinger --timestats -clear -enable   (15초 뒤)
+dumpsys SurfaceFlinger --timestats -dump --maxlayers 8
+```
+
+| | 값 |
+|---|---|
+| present2present | **16ms = 905프레임, 그 외 전부 0** |
+| totalFrames / missedFrames | 907 / **0** |
+| droppedFrames · jankyFrames | **0 · 0** |
+| frameRate · averageFPS | 60.00 · 62.5 |
+| refreshRateSwitches | 0 |
+
+**15초 내내 간격이 16ms 하나뿐이다** — 흔들림 없는 60fps.
+
+### 9.4 D 귀문 — 접었다. 왜인지 적는다
+
+귀문 자체는 **70단계가 이미 실기로 닫았다**(150.00게임초 폐쇄 · 격노 · 승급 ·
+무료 재도전). 이번에 남아 있던 것은 v23 프리셋으로 밴드 수치를 다시 재는 쪽이고,
+12개를 한 판 150게임초씩 돌리면 30분이 넘는다.
+
+그리고 **전용 빌드가 중간에 멎었다.** `TrialFieldTestBuilder.BuildDevPackage`를
+MCP로 불렀더니 패키지명 교체와 `google-services.json` 치우기까지는 로그를 남기고
+Gradle 단계에서 더 나아가지 않았다(Unity 유휴 · java 유휴 · APK 없음 · 성공/실패
+줄 없음).
+
+문제는 멎은 것이 아니라 **`finally`가 돌지 않았다**는 것이다:
+
+| 남은 오염 | 되돌린 방법 |
+|---|---|
+| `ProjectSettings.asset`이 `com.studio202.onikiri.dev` | 운영값으로 복구 |
+| `Assets/google-services.json`이 **삭제**된 채(`.parked`로 치워짐) | 되돌림 |
+| 고아 `.meta` 둘 | 삭제 |
+
+이대로 뒀으면 **다음 출시 빌드가 잘못된 패키지명에 Firebase 설정 없이 나간다.**
+이 입구는 메뉴에서 부르는 전제로 쓰여 있다 — MCP로 부르면 호출이 끊겼을 때
+`finally`가 보장되지 않는다. 귀문 밴드 재측정은 Unity 메뉴
+`Onikiri/Build/귀문 실기 빌드 (개발 패키지)`로 사람이 눌러서 하는 것이 맞다.
+
+### 9.5 곁에서 나온 것 둘
+
+**(1) 순위표에 가짜 기록이 올라갔다.** 테스트 세이브의 도달층 45가 그대로 제출됐다
+(`[Leaderboard] 제출 시도 (도달층 갱신): 도달층 45`). 세이브에 도달층을 넣으면
+올라간다는 것을 미리 셈하지 않았다. 사용자 승인을 받아 `scores/<게스트 uid>`를
+지우고 앱의 순위표 화면에서 45층이 목록에 없음을 확인했다(52층과 44층 사이가 비었다).
+실사용 계정은 건드리지 않았다. 측정이 끝난 뒤 폰의 테스트 세이브도 지웠다 — 두면
+다음 실행에 다시 올라간다.
+
+**(2) `AndroidDeployBuilder.ClearSigning`이 비밀번호만 지운다.** 빌드 뒤
+`ProjectSettings.asset`에 이것이 남는다:
+
+```
+AndroidKeystoreName: C:/Onikiri_Release/onikiri-release.keystore
+AndroidKeyaliasName: onikiri
+androidUseCustomKeystore: 1
+```
+
+비밀번호가 아니므로 유출은 아니지만, **기계마다 다른 절대 경로가 추적되는 파일에
+남는다** - 75단계가 "서명 자산을 저장소 밖으로" 하며 세운 선과 어긋난다. 이번에는
+커밋된 상태로 되돌렸다. 고치려면 `ClearSigning`이 이름·별칭·`useCustomKeystore`까지
+되돌리면 된다. **이번 범위 밖이라 기록만 한다.**
+
+### 9.6 남은 것
+
+| # | |
+|---|---|
+| B1 | 스크롤 손맛 — 사람 판단이라 adb로 대신할 수 없다 |
+| D | 귀문 밴드 재측정 — 메뉴에서 전용 빌드를 굽고 프리셋 12개 |
+| §9.5(2) | `ClearSigning`이 서명 경로를 안 지우는 것 |
