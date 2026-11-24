@@ -156,3 +156,93 @@ adb push <preset>.json /sdcard/Android/data/com.studio202.onikiri.dev/files/onik
    판단으로 남겼다
 4. 73 §5-1 — 보석 표기 일관성(`NumberFormatter`)
 5. §3의 ★4 두 번 미끄러짐 문구
+
+## 7. 77.1단계 — EditMode 전체 실행이 **에디터를 멈추던 것**
+
+전체 EditMode를 돌리면 55/1123 즈음에서 에디터가 죽었다. 처음에는 MCP 브리지를
+의심했고(로그가 WebSocket 오류로 가득했다), 두 번 틀렸다 — **브리지는 결과였다.**
+
+### 7.1 측정 — "한가하다"가 아니라 "멈췄다"
+
+| 측정 | 값 | 읽는 법 |
+|---|---|---|
+| `Responding` | **False** | UI 스레드가 응답하지 않는다 |
+| CPU 증가 | 12초에 0.20초 | **도는 스레드가 없다** - 무한 루프가 아니다 |
+| 스레드 342개 | **전부 `Wait`** | 하나도 실행 중이 아니다 = 교착 |
+| 메인 스레드 | `Wait / UserRequest` | 동기 대기에 걸렸다 |
+| 작업 메모리 | 4,928MB 고정 | 진행이 없다 |
+
+CPU가 0인 것을 "유휴 = 테스트 끝남"으로 읽은 것이 첫 오진이었다. **응답 없음과
+함께 보면 교착이다.** 스레드가 342개까지 늘어난 것은 브리지가 재연결마다 스레드를
+남긴 흔적이고, 이것도 원인이 아니라 결과다.
+
+### 7.2 원인 — 배달될 수 없는 제한 시간
+
+로그의 마지막 메인 스레드 활동이 범인을 그대로 가리켰다:
+
+```
+Onikiri.Tests.AppCheckPolicyTests:AVerifiedTokenPassesTheTokenGate ()
+                                      (AppCheckPolicyTests.cs:699)
+  → AppCheckDiagnostics:ReadCanonicalAsync ()   (AppCheckDiagnostics.cs:184)
+  → CloudSaveStore:FetchAsync (string)
+  → FirebaseRuntime:EnsureReadyAsync ()
+NUnit ... RunNonAsyncTestMethod        ← async가 아닌 검사가 동기로 기다린다
+UnityEditor...EditModeRunner           ← 메인 스레드다
+```
+
+`CloudScores`는 모든 대기에 제한 시간을 걸어두었다(`InitTimeoutMs = 20000` ·
+`AuthTimeoutMs = 20000` · `Completes`). 그런데 `Completes`는
+`await Task.WhenAny(task, Task.Delay(timeoutMs))`이고, **그 `await`의 재개는 Unity
+메인 스레드로 돌아와야 한다.** 검사는 `GetAwaiter().GetResult()`로 바로 그 메인
+스레드를 막고 있다 — `Task.Delay`가 터져도 재개될 스레드가 없다.
+
+> **제한 시간이 배달될 수 없는 구조다.** 계산은 맞았고 틀린 것은 소비처였다.
+
+### 7.3 왜 "자꾸" 멈추는가 — 실행 순서에 달려 있었다
+
+`ReadCanonicalAsync`는 로그인 관문을 `await` **앞에서** 지난다(uid가 비면 동기로
+돌아온다). 그런데 스택이 찍은 곳은 `AppCheckDiagnostics.cs:184` —
+`await CloudSaveStore.FetchAsync(uid)`다. **그 순간 `CloudScores.Uid`가 비어
+있지 않았다.**
+
+`Uid`는 에디터 세션에 남는다. 앞선 검사나 앞선 플레이가 한 번 로그인하면 캐시되고,
+그러면 이 검사가 전제한 "에디터에는 로그인이 없다"가 조용히 깨진다. `Uid`는
+`private set`이라 **검사가 그 전제를 만들 수단 자체가 없었다.**
+
+그래서 Firebase가 이미 초기화돼 있으면 `await`가 양보 없이 끝나 통과하고(같은
+1123개가 이 단계 작업 중 한 번은 전부 초록이었다), 캐시된 uid로 실제 왕복에 들어가면
+그 자리에서 영구 교착한다. **같은 검사가 어떤 날은 초록이고 어떤 날은 에디터를
+죽인다.**
+
+### 7.4 고친 것 — 전제를 기대지 않고 쥔다
+
+| 파일 | 내용 |
+|---|---|
+| `Scripts/Cloud/AppCheckDiagnostics.cs` | `UseIdentityForTests` 솔기 · `CurrentUid` · 관문이 그것을 지난다 · `ResetForTests`가 놓는다 |
+| `Tests/EditMode/AppCheckPolicyTests.cs` | 그 검사가 로그인 없음을 **쥔다** · `TearDown`이 뒷정리 · 신규 2 |
+
+솔기 관례는 기존 그대로다 — 파일 전체가 이미 `#if UNITY_EDITOR || DEVELOPMENT_BUILD`
+안이고, 이름은 `CloudSaveCoordinator.UseIdentityForTests`를 따랐다.
+
+고친 뒤 이 검사는 관문에서 **동기로** 돌아온다. 교착할 `await`가 애초에 없다.
+
+### 7.5 신규 검사 2 — 구조로 막는다
+
+| 검사 | 잠그는 것 |
+|---|---|
+| `TheLoginGateComesBeforeAnyAwait` | 관문 < 호출 수 증가 < `await`. 뒤집히면 로그인 전에도 실제로 나가고 교착이 돌아온다 |
+| `TheLoginGateReadsASeamNotTheAmbientLogin` | 관문이 솔기를 지난다(`CloudScores.Uid` 직접 읽기로 되돌아가지 않는다) · `ResetForTests`가 놓는다 |
+
+### 7.6 안 건드린 것
+
+EditMode의 다른 `GetAwaiter().GetResult()` 여섯 곳은 **전부 스텁 경로**라
+`await`가 양보하지 않는다(`CloudSaveRecoveryTests`는 주석에 그 근거가 이미 적혀
+있다). `AFailedRefreshDoesNotLeaveAStaleSuccess`도 debug token이 없으면
+`IsConfigured`가 false라 `await` 전에 돌아온다. 실제 왕복에 닿는 것은 토큰 게이트를
+일부러 통과하는 이 한 검사뿐이었다.
+
+### 7.7 아직 확인 못 한 것
+
+**이 변경은 검사로 확인되지 않았다.** 교착한 에디터에는 브리지로 들어갈 길이 없고
+(메인 스레드가 필요하다), 그 프로세스를 되살릴 방법도 없다. 재시작 뒤 EditMode
+전체를 돌려 확인한다. 그때 이 절을 수치로 닫는다.

@@ -69,6 +69,36 @@ namespace Onikiri.Cloud
             LastTokenOk = ok;
         }
 
+        private static Func<string> identityOverride;
+
+        /**
+         * @brief 로그인 상태를 손에 쥔다. **검사 전용** (77.1단계).
+         *
+         * `ReadCanonicalAsync`의 로그인 관문은 `CloudScores.Uid`를 보는데, 그
+         * 값은 **에디터 세션에 남는다** - 앞선 검사나 앞선 플레이가 한 번
+         * 로그인했으면 uid가 캐시돼 있다. 그러면 "에디터에는 로그인이 없다"는
+         * 전제가 조용히 깨지고, 관문을 통과해 **실제 Firestore 읽기**로 들어간다.
+         *
+         * 그 await를 EditMode 검사가 `GetAwaiter().GetResult()`로 기다리면
+         * 재개될 메인 스레드가 없어 **에디터가 그 자리에서 영구 교착한다.**
+         * `Completes`의 제한 시간도 배달되지 못한다 - `Task.Delay`가 터져도
+         * 재개가 메인 스레드를 기다리기 때문이다. 실행 순서에 따라 멈추거나
+         * 통과하므로, 같은 1123개가 어떤 날은 초록이고 어떤 날은 에디터를 죽인다.
+         *
+         * 전제를 기대지 않고 **쥐는 것**이 고치는 길이다. 계산(제한 시간)은
+         * 맞았고 틀린 것은 소비처였다.
+         */
+        public static void UseIdentityForTests(Func<string> provider)
+        {
+            identityOverride = provider;
+        }
+
+        /** 로그인 관문이 보는 uid. 검사가 쥐지 않았으면 실제 로그인 상태다 */
+        private static string CurrentUid
+        {
+            get { return identityOverride != null ? identityOverride() : CloudScores.Uid; }
+        }
+
         /** 정적 상태를 처음으로 되돌린다. **검사 전용** */
         public static void ResetForTests()
         {
@@ -76,6 +106,7 @@ namespace Onikiri.Cloud
             LastTokenOk = false;
             LastTokenExpiry = default(DateTime);
             LastTokenError = string.Empty;
+            identityOverride = null;
         }
 
         // ---------------------------------------------------------------- provider
@@ -174,7 +205,10 @@ namespace Onikiri.Cloud
             if (!LastTokenOk)
                 return TokenlessAbort;
 
-            string uid = CloudScores.Uid;
+            // 77.1단계: 검사는 이 관문의 조건을 **쥘 수 있어야 한다.** 주변
+            // 상태(에디터에 남은 로그인)에 기대면 전제가 조용히 깨지고, 그러면
+            // 아래 await가 실제로 나가 EditMode를 교착시킨다 - UseIdentityForTests
+            string uid = CurrentUid;
             if (string.IsNullOrEmpty(uid)) return "정본 읽기 안 함 - 로그인 전이다";
 
             // 62.1단계: **여기가 진단이 Firestore를 만지는 유일한 자리다.**

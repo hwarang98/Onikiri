@@ -57,6 +57,10 @@ namespace Onikiri.Tests
         {
             FirebaseAppCheckBootstrap.ResetForTests();
             CloudSaveSync.ResetForTests();
+
+            // 77.1단계: 쥔 로그인 상태를 놓는다. 남으면 다음 fixture가 그것을
+            // 모르고 돌아 "로그인 전"을 전제한 검사가 조용히 통과한다
+            AppCheckDiagnostics.ResetForTests();
         }
 
         // ---------------------------------------------------------------- 순서
@@ -687,12 +691,27 @@ namespace Onikiri.Tests
          * 로그인이 없어 그 다음 관문(uid)에서 멈추므로, 여기서 잴 수 있는 것은
          * "토큰 때문에 막히지는 않았다"까지다 - 멈춘 이유가 **토큰이 아니라
          * 로그인**임을 결과 문자열로 가른다. 실제 Firestore 왕복은 여전히 0회다.
+         *
+         * ## 77.1단계 - 로그인 없음을 **쥔다**
+         *
+         * "에디터에는 로그인이 없다"에 기대고 있었는데, uid는 에디터 세션에
+         * 남는다 - 앞선 검사나 앞선 플레이가 한 번 로그인하면 캐시된다. 그러면
+         * 이 검사가 관문을 통과해 **실제 Firestore 읽기**로 들어가고, 아래
+         * `GetAwaiter().GetResult()`가 메인 스레드를 막고 있으므로 그 await는
+         * 재개될 수 없다 - **에디터가 영구 교착한다.** 실제로 그렇게 멈췄다.
+         *
+         * 실행 순서에 달린 일이라 같은 1123개가 어떤 날은 초록이고 어떤 날은
+         * 에디터를 죽인다. 전제를 기대지 않고 쥐면 둘 다 사라진다: 관문에서
+         * 동기로 돌아오니 교착할 await가 애초에 없다.
          */
         [Test]
         public void AVerifiedTokenPassesTheTokenGate()
         {
             AppCheckDiagnostics.ResetForTests();
             AppCheckDiagnostics.SetTokenOkForTests(true);
+
+            // 전제를 쥔다 - 기대면 에디터에 남은 로그인이 이 검사를 교착시킨다
+            AppCheckDiagnostics.UseIdentityForTests(() => string.Empty);
 
             string result;
             using (new SaveSandbox())
@@ -704,6 +723,81 @@ namespace Onikiri.Tests
                 "멈춘 이유는 토큰이 아니라 로그인이어야 한다");
             Assert.AreEqual(0, AppCheckDiagnostics.ServerCallsForTests,
                 "로그인 전에는 서버로 나가지 않는다");
+        }
+
+        /**
+         * ★★ **로그인 관문이 `await`보다 앞이다** (77.1단계).
+         *
+         * 이 순서가 깨지면 로그인 전에도 실제 Firestore로 나간다. 그리고 그
+         * await를 EditMode 검사가 `GetAwaiter().GetResult()`로 기다리면 재개될
+         * 메인 스레드가 없어 **에디터가 영구 교착한다** - 제한 시간도 배달되지
+         * 못한다. 실제로 전체 실행을 두 번 죽였다.
+         *
+         * 위 검사는 바른 순서를 **쓰는** 쪽이고, 이 검사는 그 순서가 유지되는지
+         * 소스에서 잰다 - 순서가 뒤집히면 위 검사는 에디터를 죽이며 실패한다.
+         */
+        [Test]
+        public void TheLoginGateComesBeforeAnyAwait()
+        {
+            string source = Read(DiagnosticsFile);
+
+            int read = source.IndexOf("public static async Task<string> ReadCanonicalAsync()",
+                                      StringComparison.Ordinal);
+            Assert.Greater(read, -1, "정본 읽기가 사라졌다");
+
+            string body = source.Substring(read);
+
+            int gate = IndexOfCode(body, "if (string.IsNullOrEmpty(uid))");
+            int counter = IndexOfCode(body, "ServerCallsForTests++");
+            int fetch = IndexOfCode(body, "await CloudSaveStore.FetchAsync(uid)");
+
+            Assert.Greater(gate, -1, "로그인 관문이 사라졌다");
+            Assert.Greater(counter, -1, "서버 호출 수를 세는 자리가 사라졌다");
+            Assert.Greater(fetch, -1, "정본 읽기의 await가 사라졌다");
+
+            Assert.Less(gate, counter,
+                "로그인 관문이 호출 수 증가보다 뒤에 있다 - 나가지도 않은 요청이 세어진다");
+            Assert.Less(gate, fetch,
+                "로그인 관문이 await보다 뒤에 있다 - 로그인 전에도 실제 Firestore로 나가고, "
+                + "EditMode 검사가 그것을 기다리면 에디터가 교착한다(77.1단계)");
+        }
+
+        /**
+         * ★★ **관문의 조건을 검사가 쥘 수 있다** (77.1단계).
+         *
+         * 관문이 `CloudScores.Uid`를 직접 보면 검사는 그 값을 만들 수 없다
+         * (`private set`이다). 그러면 "에디터에는 로그인이 없다"는 **주변
+         * 상태에 대한 기대**가 되고, 앞선 검사나 앞선 플레이가 남긴 uid 하나로
+         * 조용히 깨진다 - 깨지는 방식이 에디터 교착이라 비용이 크다.
+         *
+         * 그래서 솔기를 지나게 하고, 그 솔기가 뒷정리까지 되는지 함께 잠근다.
+         */
+        [Test]
+        public void TheLoginGateReadsASeamNotTheAmbientLogin()
+        {
+            string source = Read(DiagnosticsFile);
+
+            StringAssert.Contains("public static void UseIdentityForTests(", source,
+                "로그인 상태를 쥐는 솔기가 없다 - 검사가 전제를 만들 수 없게 된다");
+
+            int read = source.IndexOf("public static async Task<string> ReadCanonicalAsync()",
+                                      StringComparison.Ordinal);
+            Assert.Greater(read, -1, "정본 읽기가 사라졌다");
+
+            string body = source.Substring(read, Math.Min(1200, source.Length - read));
+
+            StringAssert.Contains("string uid = CurrentUid;", body,
+                "관문이 솔기를 지나지 않는다");
+            Assert.AreEqual(-1, IndexOfCode(body, "string uid = CloudScores.Uid"),
+                "관문이 실제 로그인을 직접 본다 - 검사가 쥘 수 없는 전제로 되돌아갔다");
+
+            int reset = source.IndexOf("public static void ResetForTests()",
+                                       StringComparison.Ordinal);
+            Assert.Greater(reset, -1, "ResetForTests가 사라졌다");
+
+            string resetBody = source.Substring(reset, Math.Min(400, source.Length - reset));
+            StringAssert.Contains("identityOverride = null;", resetBody,
+                "쥔 로그인 상태를 ResetForTests가 놓지 않는다 - 다음 fixture로 샌다");
         }
 
         /** ★ 에디터 `정본 읽기` 버튼의 활성 조건에 **토큰 성공**이 들어 있다 */
