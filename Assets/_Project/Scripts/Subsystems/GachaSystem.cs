@@ -384,7 +384,22 @@ namespace Onikiri.Progression
             int shards = LegendaryYodoCurve.ShardsPerOverflow;
             if (yodo != null) yodo.GrantShards(shards);
 
-            return Result(GachaCurve.Outcome.LegendaryBlade, shards, -1, -1, true);
+            /**
+             * @brief **하락이 아니라 넘침이다** (77단계 - 68단계 규칙을 마저 맞춘다).
+             *
+             * 위 주석이 스스로 "넘침 값"이라 부르면서 `downgraded: true`를 넘기고
+             * 있었다. 그래서 화면에 "등급 하락 · 전설 → 파편 240"이 떴다 - 전설을
+             * 뽑은 순간에 "하락"이라는 말이 서는 것이다.
+             *
+             * 하락은 **사다리를 한 칸 내려와 다른 물건이 된 것**이다(GrantRarity:
+             * ★4 → 혼 정수). 전설은 별개 풀이라 내려올 칸이 없고, 상한에 닿으면
+             * 갈 곳이 없어 파편이 된다 - ★3이 갈 곳 없어 파편이 되는 것과 같은
+             * 모양이고, 72단계가 그것을 "혼 정수 초과"로 고쳐 부른 그 자리다.
+             *
+             * 전설 경로에서 이 깃발을 읽는 곳은 노트 줄 하나뿐이다 - 타일 아이콘과
+             * 보조값은 `LegendaryIndex`로 갈린다(GachaResultPopup.YodoIcon · YodoValue).
+             */
+            return Result(GachaCurve.Outcome.LegendaryBlade, shards, -1, -1, false);
         }
 
         // ---------------------------------------------------------------- 세이브

@@ -628,3 +628,7 @@ MISS
 # 하락이 아니라 초과 줄(GachaResultPopup.OverflowNote) - "넘"이 아틀라스에 없다
 레벨업 99+
 혼 정수 초과 · 파편 +40
+
+# 77단계. 상한에 닿은 전설도 하락이 아니라 넘침이다(68단계 규칙) -
+# "등급 하락 · 전설 → 파편 240"을 이 줄로 바꾼다(GachaResultPopup.LegendaryOverflowNote)
+전설 초과 · 파편 +240

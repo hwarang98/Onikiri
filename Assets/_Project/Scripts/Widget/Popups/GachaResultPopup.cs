@@ -614,8 +614,10 @@ namespace Onikiri.UI
 
             int shards = 0;
             int overflowShards = 0;
+            int legendaryOverflowShards = 0;
             var counts = new int[GachaCurve.GradeCount];
             var noteLines = new List<string>();
+            var slidLines = new List<string>();   // 타일마다 하나. 넘침 줄 사이에 끼운다
             int shown = Mathf.Min(results.Count, tiles.Length);
 
             for (int i = 0; i < shown; i++)
@@ -631,11 +633,24 @@ namespace Onikiri.UI
                 // 미끄러진 결과는 그리드 아래에 경로를 적는다 - 타일은 도착한
                 // 것을 보여주고, 무엇이 무엇이 됐는지는 이 줄이 말한다
                 // (44단계의 "버려지는 드랍 0"을 문구로 지키는 자리)
-                if (result.Downgraded) noteLines.Add(DowngradePrefix + TextFor(result, yodo));
+                if (result.Downgraded) slidLines.Add(DowngradePrefix + TextFor(result, yodo));
+                else if (IsLegendaryOverflow(result)) legendaryOverflowShards += result.Shards;
                 else if (IsEssenceOverflow(result)) overflowShards += result.Shards;
             }
 
-            // 넘침은 하락이 아니다(68단계) - 다른 문구로, 묶음당 한 줄
+            /**
+             * @brief 넘침은 하락이 아니다(68단계) - 다른 문구로, 묶음당 한 줄.
+             *
+             * **전설 넘침이 맨 앞에 선다** (77단계). 노트 칸은 셋뿐이고 넘치면
+             * 마지막이 "외 n"이 되는데(`TrimNotes`), 전설 넘침은 240파편으로 이
+             * 게임에서 가장 큰 사건이다. 뒤에 두면 후반 판에서 묻힌다 - 전설이
+             * 상한에 닿을 무렵이면 티어도 다 차서 ★4 하락 줄이 함께 쌓이기
+             * 때문이다. 그 둘은 같이 일어나는 조합이지 드문 우연이 아니다.
+             *
+             * 하락 줄(타일마다 하나)은 가운데, 흔하고 40씩인 혼 정수 넘침은 끝이다.
+             */
+            if (legendaryOverflowShards > 0) noteLines.Add(LegendaryOverflowNote(legendaryOverflowShards));
+            noteLines.AddRange(slidLines);
             if (overflowShards > 0) noteLines.Add(OverflowNote(overflowShards));
 
             Render(shown, Headline(shards, counts), TrimNotes(noteLines), summonLevelUp);
@@ -663,6 +678,30 @@ namespace Onikiri.UI
         public static bool IsEssenceOverflow(GachaSystem.PullResult result)
         {
             return result.Outcome == GachaCurve.Outcome.SoulEssence && result.BladeIndex < 0
+                && !result.Downgraded && result.Shards > 0;
+        }
+
+        /**
+         * @brief 넘친 전설 줄의 머리 (77단계). 혼 정수와 **같은 말**을 쓴다.
+         *
+         * 전설 둘이 다 상한 사본이면 갈 곳이 없어 파편 240이 된다
+         * (GachaSystem.GrantLegendary). 72단계까지는 이 줄이 "등급 하락 · 전설 →
+         * 파편 240"이었다 - 전설을 뽑은 순간에 "하락"이 서는 것이고, 68단계가
+         * 세운 하락/넘침의 구분과 어긋났다. 하락은 사다리를 한 칸 내려와 다른
+         * 물건이 된 것이고(★4 → 혼 정수), 전설에는 내려올 칸이 자체가 없다.
+         */
+        public const string LegendaryOverflowPrefix = "전설 초과 · 파편 +";
+
+        /** 이 묶음에서 넘친 전설이 된 파편의 합 한 줄 */
+        public static string LegendaryOverflowNote(int shards)
+        {
+            return LegendaryOverflowPrefix + shards;
+        }
+
+        /** 상한에 닿은 전설(★5)이 파편이 됐다. 내려올 칸이 없으니 하락이 아니다 */
+        public static bool IsLegendaryOverflow(GachaSystem.PullResult result)
+        {
+            return result.Outcome == GachaCurve.Outcome.LegendaryBlade && result.LegendaryIndex < 0
                 && !result.Downgraded && result.Shards > 0;
         }
 
