@@ -247,16 +247,54 @@ namespace Onikiri.EditorTools
             return true;
         }
 
-        /** 비밀번호를 프로젝트에 남기지 않는다. 빌드 성패와 무관하게 부른다 */
+        private static bool savedUseCustomKeystore;
+        private static string savedKeystoreName;
+        private static string savedKeyaliasName;
+
+        /** 빌드가 건드릴 서명 칸들을 적어 둔다. `ClearSigning`이 이것으로 되돌린다 */
+        private static void RememberSigning()
+        {
+            savedUseCustomKeystore = PlayerSettings.Android.useCustomKeystore;
+            savedKeystoreName = PlayerSettings.Android.keystoreName;
+            savedKeyaliasName = PlayerSettings.Android.keyaliasName;
+        }
+
+        /**
+         * @brief 빌드가 건드린 서명 칸을 **전부** 되돌린다. 성패와 무관하게 부른다.
+         *
+         * 비밀번호만 비우던 자리다. 그런데 `ApplySigning`은 경로·별칭·사용 플래그도
+         * 쓰고, 그 셋은 비밀이 아니라는 이유로 남아 있었다 - **77단계 실기에서
+         * 실제로 남았다**(`ProjectSettings.asset`에 `C:/Onikiri_Release/...`).
+         *
+         * 비밀이 아니어도 남으면 안 된다. 75단계가 서명 자산을 저장소 밖으로 뺀
+         * 이유가 **기계마다 다르기 때문**이고, 추적되는 파일에 절대 경로가 들어가면
+         * 다른 기계에서 그 경로를 찾다 실패하는 빌드가 된다. 환경 변수 하나만
+         * 보는 모양이 유지되려면 빌드가 지나간 자리가 깨끗해야 한다.
+         *
+         * **비밀번호는 되돌리지 않고 언제나 비운다** - 원래 값이 무엇이었든
+         * 프로젝트 파일에 남을 이유가 없다. 나머지 셋만 원래대로 돌린다.
+         */
         private static void ClearSigning()
         {
             PlayerSettings.Android.keystorePass = string.Empty;
             PlayerSettings.Android.keyaliasPass = string.Empty;
+
+            PlayerSettings.Android.useCustomKeystore = savedUseCustomKeystore;
+            PlayerSettings.Android.keystoreName = savedKeystoreName ?? string.Empty;
+            PlayerSettings.Android.keyaliasName = savedKeyaliasName ?? string.Empty;
         }
 
         private static bool BuildApk(bool development)
         {
-            if (!ApplySigning(development)) return false;
+            // 먼저 적어 둔다 - ApplySigning이 실패하기 전에 이미 칸을 건드리는
+            // 갈래가 있다(debug keystore 폴백이 useCustomKeystore를 끈다)
+            RememberSigning();
+
+            if (!ApplySigning(development))
+            {
+                ClearSigning();
+                return false;
+            }
 
             try
             {
