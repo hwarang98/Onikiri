@@ -28,6 +28,20 @@ namespace Onikiri.EditorTools
     {
         private const string ApkPath = "Builds/Android/ONIKIRI.apk";
 
+        // ---------------------------------------------------------------- 서명 (75단계)
+
+        /**
+         * 서명 자산이 있는 폴더를 가리키는 환경 변수. **저장소 밖이어야 한다.**
+         *
+         * 경로를 코드에 적지 않는 이유는 기계마다 다르기 때문이고, 비밀번호를
+         * 적지 않는 이유는 그것이 git에 들어가는 순간 keystore가 무의미해지기
+         * 때문이다. 그래서 폴더 하나만 받고 그 안의 약속된 두 파일을 읽는다.
+         */
+        private const string KeystoreDirEnv = "ONIKIRI_KEYSTORE_DIR";
+        private const string KeystoreFileName = "onikiri-release.keystore";
+        private const string KeystorePassFileName = "keystore-password.txt";
+        private const string KeyAlias = "onikiri";
+
         [MenuItem("Onikiri/Build/폰으로 빌드 + 설치", false, 100)]
         public static void BuildAndDeploy()
         {
@@ -162,7 +176,99 @@ namespace Onikiri.EditorTools
 
         // ---------------------------------------------------------------- 빌드
 
+        /**
+         * @brief production keystore를 빌드에 물린다 (75단계).
+         *
+         * ## 왜 환경 변수인가
+         *
+         * `PlayerSettings.Android.keystorePass`를 프로젝트에 박아 두면 그 값이
+         * 저장소로 들어간다. keystore 파일을 아무리 저장소 밖에 두어도 비밀번호가
+         * 커밋되면 분리한 의미가 없다. 그래서 **경로만 환경 변수로 받고, 비밀번호는
+         * 그 폴더의 파일에서 읽어 빌드 중에만 메모리에 둔다.** 빌드가 끝나면
+         * `ClearSigning`이 지운다.
+         *
+         * ## 왜 개발 빌드는 통과시키는가
+         *
+         * 환경 변수가 없는 기계에서도 로컬 테스트는 되어야 한다. 다만 **그 빌드는
+         * App Check(Play Integrity)를 통과하지 못한다** - 등록된 지문과 다른
+         * keystore로 서명되기 때문이고, 그 사실을 로그로 분명히 말한다. 이 경고를
+         * 못 보고 "클라우드가 깨졌다"로 읽는 것이 75단계에 실제로 일어난 일이다.
+         *
+         * 출시 빌드는 폴백이 없다. 지문이 다른 APK는 출시 경로에 올라갈 수 없다.
+         */
+        private static bool ApplySigning(bool development)
+        {
+            string dir = Environment.GetEnvironmentVariable(KeystoreDirEnv);
+
+            if (string.IsNullOrEmpty(dir))
+            {
+                if (!development)
+                {
+                    Debug.LogError("[Onikiri] " + KeystoreDirEnv + " 가 없습니다 - 출시 빌드는 "
+                                   + "production keystore로만 굽습니다.");
+                    return false;
+                }
+
+                PlayerSettings.Android.useCustomKeystore = false;
+                Debug.LogWarning("[Onikiri] " + KeystoreDirEnv + " 없음 - debug keystore로 굽습니다. "
+                                 + "이 APK는 App Check(Play Integrity)를 통과하지 못하고, "
+                                 + "클라우드 요청이 전부 PERMISSION_DENIED로 돌아옵니다.");
+                return true;
+            }
+
+            string keystore = Path.Combine(dir, KeystoreFileName);
+            string passFile = Path.Combine(dir, KeystorePassFileName);
+
+            if (!File.Exists(keystore))
+            {
+                Debug.LogError("[Onikiri] keystore가 없습니다: " + keystore);
+                return false;
+            }
+            if (!File.Exists(passFile))
+            {
+                Debug.LogError("[Onikiri] 비밀번호 파일이 없습니다: " + passFile);
+                return false;
+            }
+
+            string pass = File.ReadAllText(passFile).Trim();
+            if (pass.Length == 0)
+            {
+                Debug.LogError("[Onikiri] 비밀번호 파일이 비어 있습니다: " + passFile);
+                return false;
+            }
+
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = keystore;
+            PlayerSettings.Android.keystorePass = pass;
+            PlayerSettings.Android.keyaliasName = KeyAlias;
+            PlayerSettings.Android.keyaliasPass = pass;
+
+            Debug.Log("[Onikiri] production keystore로 서명합니다: " + keystore + " (alias " + KeyAlias + ")");
+            return true;
+        }
+
+        /** 비밀번호를 프로젝트에 남기지 않는다. 빌드 성패와 무관하게 부른다 */
+        private static void ClearSigning()
+        {
+            PlayerSettings.Android.keystorePass = string.Empty;
+            PlayerSettings.Android.keyaliasPass = string.Empty;
+        }
+
         private static bool BuildApk(bool development)
+        {
+            if (!ApplySigning(development)) return false;
+
+            try
+            {
+                return BuildApkSigned(development);
+            }
+            finally
+            {
+                ClearSigning();
+            }
+        }
+
+        private static bool BuildApkSigned(bool development)
         {
             var scenes = new List<string>();
             foreach (var scene in EditorBuildSettings.scenes)

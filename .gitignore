@@ -127,3 +127,10 @@ InitTestScene*.unity*
 /tools/firestore-rules-tests/package-lock.json
 /firebase-debug.log
 /firestore-debug.log
+
+# 서명 자산은 저장소에 들어오면 안 된다 (75단계)
+# keystore는 C:\Onikiri_Release\ 처럼 저장소 밖에 두고 ONIKIRI_KEYSTORE_DIR로 가리킨다.
+# 이 줄들은 실수로 복사해 왔을 때를 막는 마지막 겹이다.
+*.keystore
+*.jks
+keystore-password.txt
