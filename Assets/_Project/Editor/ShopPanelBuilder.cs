@@ -1005,7 +1005,35 @@ namespace Onikiri.EditorTools
             for (int i = 0; i < tiles.Length; i++)
                 parts.Add(BuildTile(grid, font, i, glow));
 
-            // ---- 노트 줄. 그리드 바로 아래
+            /**
+             * @brief 노트 줄 뒤의 **불투명** 바탕 (76단계).
+             *
+             * 판 뒤 딤은 일부러 비친다(`ResultOverlayColor` 주석) - 선형 색 공간에서
+             * 알파 0.96은 체감 77%라 뒤가 23% 남는다. 전투 화면이 도는 기색을 남기려는
+             * 것이고 그 자체는 맞다. 그런데 **노트 줄이 서는 높이에는 상점 머리가
+             * 있다** - 72단계 Flip 3 캡처에서 "혼 정수 초과 · 파편 +40"이 "요도 뽑기"
+             * 위에 그대로 앉았다. 글자 둘이 겹치면 둘 다 안 읽힌다.
+             *
+             * 줄의 위치를 옮기는 것은 답이 아니다 - 상점 머리의 높이는 화면 비율마다
+             * 달라지고 노트는 한 줄에서 세 줄로 자란다(73단계에서 폭 배분을 버린 것과
+             * 같은 이유다). **글자가 설 자리를 불투명하게 만들어** 뒤에 무엇이 오든
+             * 겹칠 수 없게 한다. "게임이 돈다는 기색"은 노트 **위쪽** 전투 화면에서
+             * 오므로 의도는 그대로 남는다.
+             */
+            float noteTop = ResultGridCenterY - gridHalf - 28f;
+            var plateGo = new GameObject("NotePlate", typeof(RectTransform));
+            plateGo.transform.SetParent(visual.transform, false);
+            var plateRect = (RectTransform)plateGo.transform;
+            plateRect.anchorMin = plateRect.anchorMax = new Vector2(0.5f, 0.5f);
+            plateRect.pivot = new Vector2(0.5f, 1f);
+            plateRect.sizeDelta = new Vector2(DisplayConfig.DesignWidth - ResultSidePad * 2f + ResultNotePlatePad * 2f,
+                                              ResultNoteLines * ResultNoteHeight + ResultNotePlatePad * 2f);
+            plateRect.anchoredPosition = new Vector2(0f, noteTop + ResultNotePlatePad);
+            var plateImage = plateGo.AddComponent<Image>();
+            plateImage.color = ResultNotePlateColor;
+            plateImage.raycastTarget = false;   // 판을 누르면 전부 열리는 동작을 막지 않는다
+
+            // ---- 노트 줄. 그리드 바로 아래 (바탕 뒤에 세우므로 NotePlate 다음이다)
             var notes = new TMP_Text[ResultNoteLines];
             for (int i = 0; i < notes.Length; i++)
             {
@@ -1015,7 +1043,7 @@ namespace Onikiri.EditorTools
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
                 rect.pivot = new Vector2(0.5f, 1f);
                 rect.sizeDelta = new Vector2(DisplayConfig.DesignWidth - ResultSidePad * 2f, ResultNoteHeight);
-                rect.anchoredPosition = new Vector2(0f, ResultGridCenterY - gridHalf - 28f - i * ResultNoteHeight);
+                rect.anchoredPosition = new Vector2(0f, noteTop - i * ResultNoteHeight);
                 note.color = DimColor;
                 note.text = string.Empty;
                 notes[i] = note;
@@ -1184,6 +1212,17 @@ namespace Onikiri.EditorTools
 
         /** 판 뒤 딤. 선형 색 공간이라 알파 0.88은 체감 38% 밝기로만 어두워진다 - 0.96(체감 약 23%)으로 결과만 보이게, 그래도 게임이 돈다는 기색은 남긴다 */
         private static readonly Color ResultOverlayColor = new Color(0f, 0f, 0f, 0.96f);
+
+        /**
+         * @brief 노트 줄 바탕. **반드시 불투명**이다 - 알파를 내리면 겹침이 돌아온다.
+         *
+         * 딤과 같은 먹색이라 화면에서는 "그 줄만 조금 더 어둡다"로 읽힌다. 알파만
+         * 1이면 되므로 색은 딤을 따라간다(ResultOverlayColor의 rgb).
+         */
+        private static readonly Color ResultNotePlateColor = new Color(0f, 0f, 0f, 1f);
+
+        /** 바탕이 글자보다 넉넉해야 한다 - 글꼴 어센더·디센더가 칸 밖으로 조금 나간다 */
+        private const float ResultNotePlatePad = 10f;
 
         /** 타일 한 변. (1080 - 여백 72 x 2 - 간격 32 x 4) / 5 = 161.6 -> 160 (정수) */
         private const float ResultTileSize = 160f;
