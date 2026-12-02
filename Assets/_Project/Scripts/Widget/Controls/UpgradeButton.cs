@@ -138,10 +138,27 @@ namespace Onikiri.UI
         /** 잠금/완성 전 이름 색 */
         private Color? normalNameColor;
 
+        [SerializeField] private Image purchasePlate;
+        [SerializeField] private Image coin;
+        [SerializeField] private string shortName;
+        [SerializeField] private bool compact;
+        private bool started;
         private PlayerWallet wallet;
+
+        private void OnEnable() { if (started) Refresh(); }
+
+        private void PaintPrice(bool canBuy, bool showCoin)
+        {
+            if (purchasePlate == null) return;
+            purchasePlate.color = canBuy ? new Color32(236, 183, 72, 255) : new Color32(58, 64, 82, 255);
+            costLabel.color = canBuy ? new Color32(59, 36, 13, 255) : new Color32(196, 201, 215, 255);
+            if (compact && nameLabel) nameLabel.color = costLabel.color;
+            if (coin != null) coin.enabled = showCoin;
+        }
 
         private void Start()
         {
+            started = true;
             wallet = PlayerWallet.Instance;
 
             if (button != null) button.onClick.AddListener(OnClick);
@@ -219,6 +236,7 @@ namespace Onikiri.UI
 
         private void Refresh()
         {
+            if (!isActiveAndEnabled) return;
             if (system == null) return;
 
             var track = system.GetTrack(trackIndex);
@@ -230,7 +248,7 @@ namespace Onikiri.UI
             {
                 if (nameLabel != null)
                 {
-                    nameLabel.text = track.DisplayName;
+                    nameLabel.text = string.IsNullOrEmpty(shortName) ? track.DisplayName : shortName;
                     nameLabel.color = lockedColor;
                 }
                 if (valueLabel != null) valueLabel.text = string.Empty;
@@ -247,13 +265,15 @@ namespace Onikiri.UI
                     if (normalRowTint == null) normalRowTint = rowBackground.color;
                     rowBackground.color = lockedRowTint;
                 }
+                PaintPrice(false, false);
                 if (button != null) button.interactable = false;
                 return;
             }
 
             if (nameLabel != null)
             {
-                nameLabel.text = track.DisplayName + "  Lv." + track.Level;
+                string title = string.IsNullOrEmpty(shortName) ? track.DisplayName : shortName;
+                nameLabel.text = compact ? title : title + "  Lv." + track.Level;
 
                 // 잠금이 풀리면 이름 색도 돌아와야 한다. 아래에서 완성(금색)일
                 // 때만 색을 건드리므로, 여기서 되돌리지 않으면 해금된 줄이
@@ -315,6 +335,7 @@ namespace Onikiri.UI
                 rowBackground.color = capped ? masteredRowTint : normalRowTint.Value;
             }
 
+            PaintPrice(!capped && affordable, !capped);
             if (button != null) button.interactable = !capped && affordable;
         }
     }

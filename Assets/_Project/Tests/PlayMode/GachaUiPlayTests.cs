@@ -122,6 +122,34 @@ namespace Onikiri.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ShopEntranceAndFreeGiftOpenTogetherBeforePaidPulls()
+        {
+            var stage = Object.FindFirstObjectByType<StageProgress>();
+            var tab = shop.transform.parent.Find("BottomTabBar/Tab4").GetComponent<LockedTab>();
+            var lockNotice = shop.transform.Find("Header/LockBanner/Visual");
+            skillGacha.DebugResetIntro();
+            stage.SetProgress(ShopCurve.UnlockStage - 1, 0, 0, ShopCurve.UnlockStage - 1);
+            yield return null;
+            Assert.IsFalse(tab.IsUnlocked);
+            Assert.IsTrue(lockNotice.gameObject.activeSelf);
+
+            shop.gameObject.SetActive(false);
+            stage.SetProgress(ShopCurve.UnlockStage, 0, 0, ShopCurve.UnlockStage);
+            tab.GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            Assert.IsTrue(shop.gameObject.activeInHierarchy);
+            Assert.IsTrue(tab.IsUnlocked);
+            Assert.IsFalse(lockNotice.gameObject.activeSelf);
+            Assert.IsTrue(Banner(true).tenButton.interactable);
+            Assert.IsFalse(Banner(true).singleButton.interactable);
+            Assert.IsFalse(Banner(false).tenButton.interactable);
+            long balance = gems.Gems;
+            Banner(true).tenButton.onClick.Invoke();
+            Assert.AreEqual(balance, gems.Gems);
+            Assert.IsFalse(skillGacha.CanClaimIntro);
+        }
+
+        [UnityTest]
         public IEnumerator PaidPulls_FillOneOrTenTiles()
         {
             var view = Banner(false);

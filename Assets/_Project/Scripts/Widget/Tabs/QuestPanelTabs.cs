@@ -46,6 +46,13 @@ namespace Onikiri.UI
 
         private int selected;
         private QuestSystem quests;
+        private ScrollRect scroll;
+        private float fittedParentHeight;
+
+        private void Awake()
+        {
+            scroll = GetComponent<ScrollRect>();
+        }
 
         private void Start()
         {
@@ -68,6 +75,7 @@ namespace Onikiri.UI
         /** 판이 꺼진 채로 저장되므로 켜질 때 다시 그린다 (QuestRow와 같은 처리) */
         private void OnEnable()
         {
+            FitPage();
             if (quests == null) quests = QuestSystem.Instance;
             RefreshBadges();
         }
@@ -86,14 +94,20 @@ namespace Onikiri.UI
             if (pages == null || pages.Length == 0) return;
 
             selected = Mathf.Clamp(index, 0, pages.Length - 1);
+            // Save the outgoing list's offset before the incoming page changes the shared content.
+            for (int i = 0; i < pages.Length; i++)
+            {
+                var root = pages[i].root;
+                if (i != selected && root != null && root.activeSelf) root.SetActive(false);
+            }
+            FitPage();
+            var current = pages[selected].root;
+            if (current != null && !current.activeSelf) current.SetActive(true);
 
             for (int i = 0; i < pages.Length; i++)
             {
                 var page = pages[i];
                 bool active = i == selected;
-
-                if (page.root != null && page.root.activeSelf != active)
-                    page.root.SetActive(active);
 
                 if (page.tabLabel != null)
                     page.tabLabel.color = active ? selectedText : unselectedText;
@@ -101,6 +115,29 @@ namespace Onikiri.UI
                 if (page.tabBackground != null)
                     page.tabBackground.color = active ? selectedTint : unselectedTint;
             }
+        }
+
+        private void LateUpdate()
+        {
+            // The safe area can finish resizing after this popup has been reopened.
+            var parent = transform.parent as RectTransform;
+            if (parent != null && !Mathf.Approximately(parent.rect.height, fittedParentHeight)) FitPage();
+        }
+
+        // Keep the tabs at a fixed height on screen and trim unused space below short lists.
+        private void FitPage()
+        {
+            if (pages == null || selected >= pages.Length || pages[selected]?.root == null) return;
+            var window = (RectTransform)transform;
+            var parent = window.parent as RectTransform;
+            if (parent == null || scroll == null || scroll.viewport == null) return;
+            fittedParentHeight = parent.rect.height;
+            var viewport = scroll.viewport;
+            float available = fittedParentHeight * (window.anchorMax.y - window.anchorMin.y) + window.offsetMax.y;
+            float pageHeight = ((RectTransform)pages[selected].root.transform).rect.height;
+            float inset = Mathf.Max(0f, available - pageHeight - viewport.offsetMin.y + viewport.offsetMax.y);
+            if (Mathf.Abs(window.offsetMin.y - inset) > .1f)
+                window.offsetMin = new Vector2(window.offsetMin.x, inset);
         }
 
         private void RefreshBadges()

@@ -144,6 +144,7 @@ namespace Onikiri.EditorTools
             pages[2] = YodoPanelBuilder.BuildCodexPage(content, yodoSystem, font);
 
             BuildTabs(panel, font, pages);
+            GrowthSheetBuilder.StyleEquipmentPanel(panel);
 
             VerifyPanelFits();
 

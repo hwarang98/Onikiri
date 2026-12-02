@@ -80,6 +80,7 @@ namespace Onikiri.UI
         [SerializeField] private Tile[] tiles = new Tile[0];
 
         /** 그리드 아래 줄. 미끄러진 결과의 경로("등급 하락 · …")를 적는다 */
+        [SerializeField] private RectTransform notePlate;
         [SerializeField] private TMP_Text[] notes = new TMP_Text[0];
 
         [SerializeField] private Button confirmButton;
@@ -392,12 +393,23 @@ namespace Onikiri.UI
 
         private void WriteNotes(List<string> lines)
         {
+            int visibleRows = 0;
             for (int i = 0; i < notes.Length; i++)
             {
                 if (notes[i] == null) continue;
                 notes[i].text = lines != null && i < lines.Count ? lines[i] : string.Empty;
                 notes[i].color = dimColor;
+                if (!string.IsNullOrEmpty(notes[i].text)) visibleRows = i + 1;
             }
+
+            if (notePlate == null) return;
+            notePlate.gameObject.SetActive(visibleRows > 0);
+            if (visibleRows == 0) return;
+
+            var firstRow = notes[0].rectTransform;
+            float padding = notePlate.anchoredPosition.y - firstRow.anchoredPosition.y;
+            notePlate.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
+                visibleRows * firstRow.rect.height + 2f * padding);
         }
 
         /**

@@ -40,12 +40,20 @@ namespace Onikiri.Cloud
 
         /** 접힌 상태로 시작한다. 펼친 채로 두면 게임 화면을 가린 스크린샷이 남는다 */
         private bool expanded;
+        private Onikiri.UI.SettingsPanel settings;
+
+        private void Start()
+        {
+            settings = Object.FindFirstObjectByType<Onikiri.UI.SettingsPanel>(FindObjectsInactive.Include);
+        }
 
         private GUIStyle buttonStyle;
         private GUIStyle labelStyle;
 
         private void OnGUI()
         {
+            // In gameplay the diagnostics live in Settings. Keep boot diagnostics available on the title.
+            if (settings != null && Onikiri.UI.IntroFlow.HasEntered && !settings.isActiveAndEnabled) return;
             EnsureStyles();
 
             float margin = Screen.width * 0.02f;

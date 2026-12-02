@@ -398,6 +398,7 @@ namespace Onikiri.EditorTools
             // 각자의 빌더가 세우므로 그전에 올리면 아직 없는 것을 못 올린다
             // (상호 배타 배선이 마지막인 것과 같은 이유)
             RaisePopupLayer();
+            GrowthSheetBuilder.Build();
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -1483,33 +1484,24 @@ namespace Onikiri.EditorTools
             float cardTop = cardTR.y - safeRect.rect.yMin;
 
             float safeW = safeRect.rect.width;
-            float battleTop = safeRect.rect.height * DisplayConfig.BattleAreaTop;
-            float battleBottom = safeRect.rect.height * DisplayConfig.GrowthPanelTop;
+            var battle = (RectTransform)hudLayer.Find("BattleArea");
+            float battleTop = safeRect.rect.height * battle.anchorMax.y + battle.offsetMax.y;
+            float battleBottom = safeRect.rect.height * battle.anchorMin.y + battle.offsetMin.y;
+            if (cardLeft < 0 || cardRightEdge > safeW || cardTop > battleTop || cardBottom < battleBottom)
+                problems.Add("Guide card extends outside the battle area");
 
-            // 화면·전투 영역 밖으로 나갔는가
-            if (cardLeft < 0f || cardRightEdge > safeW || cardTop > battleTop)
-                problems.Add(string.Format(
-                    "The guide card left the battle area (L{0:F0} R{1:F0} T{2:F0} "
-                    + "vs width {3:F0}, battle top {4:F0})",
-                    cardLeft, cardRightEdge, cardTop, safeW, battleTop));
-
-            // 퀘스트 아이콘(오른쪽 여백 32, 96px, 전투 윗변 -16~-112)을 가리는가
-            float iconLeft = safeW - SideMargin - QuestButtonSize;
-            float iconBottom = battleTop - 16f - QuestButtonSize;
-            if (cardRightEdge > iconLeft && cardTop > iconBottom)
-                problems.Add(string.Format(
-                    "The guide card top ({0:F0}) overlaps the quest icon (bottom {1:F0}) "
-                    + "- move it down in the editor", cardTop, iconBottom));
-
-            // 보스 도전 버튼(가운데 폭 440, 전투 윗변 -24~-148 -
-            // BossContentBuilder)을 무는가. 가로로 겹칠 때만 문제다
-            float bossLeft = safeW * 0.5f - 220f;
-            float bossRight = safeW * 0.5f + 220f;
-            float bossBottom = battleTop - 24f - 124f;
-            if (cardTop > bossBottom && cardLeft < bossRight && cardRightEdge > bossLeft)
-                problems.Add(string.Format(
-                    "The guide card top ({0:F0}) bites the boss challenge button "
-                    + "(bottom {1:F0}) - move it down in the editor", cardTop, bossBottom));
+            // The quest shortcut is on the left rail. Check both axes against the actual controls.
+            var cardBounds = Rect.MinMaxRect(cardLeft, cardBottom, cardRightEdge, cardTop);
+            foreach (string path in new[] { "QuestButton", "BattleArea/BossChallenge" })
+            {
+                var control = hudLayer.Find(path) as RectTransform;
+                if (!control) continue;
+                control.GetWorldCorners(cardCorners);
+                Vector2 min = (Vector2)safeRect.InverseTransformPoint(cardCorners[0]) - safeRect.rect.min;
+                Vector2 max = (Vector2)safeRect.InverseTransformPoint(cardCorners[2]) - safeRect.rect.min;
+                if (cardBounds.Overlaps(Rect.MinMaxRect(min.x,min.y,max.x,max.y)))
+                    problems.Add("Guide card overlaps " + path);
+            }
 
             // 지면 근접은 **에러가 아니라 경고**다. 위치가 에디터 소유가 된
             // 뒤로 지면 가까이 두는 것은 사람의 선택일 수 있다(옛 하단 바가
@@ -3896,24 +3888,11 @@ namespace Onikiri.EditorTools
             // 간다"가 이어진다. 다섯 칸이 된 이 줄은 칸당 180 -> 216px로
             // 넓어진다(폭은 개수로 나누므로 저절로 따라온다).
 
-            // 46단계의 상점. **조건이 스테이지다** - 장비·동료와 같은 결이고
-            // 값도 코드에서 끌어온다(GachaCurve.UnlockStage = 요도 해금과
-            // 같은 칸). 여기 41을 손으로 적으면 곡선과 갈릴 수 있고, 그러면
-            // 탭은 밝은데 배너가 잠긴 화면이 나온다.
-            //
-            // **여섯째 칸이 된다.** 탭 하나가 216에서 180px로 좁아지는데,
-            // 아이콘 48 + 캡션 두 글자("상점")는 그 폭에서도 남는다 -
-            // 38단계가 "동료 31스테이지"를 크램하다 아이콘+캡션 2층으로
-            // 바꾼 뒤로 탭의 글자는 언제나 두세 글자다.
-            //
-            // 잠긴 채로도 들어가진다(41단계 미리보기). 상점은 그 규칙이
-            // 가장 필요한 화면이다 - 사용자가 "상점이 어디에도 안 보인다"고
-            // 지적한 것이 이 스텝의 출발점이고, st41까지 자물쇠만 보여주는
-            // 것은 그 지적에 절반만 답하는 것이다
+            // 상점은 무료 오의 선물을 받을 때 열리고, 유료 소환은 각 배너가 판정한다.
             new LockedTabSpec {
                 Name = "상점",
                 RequiredLevel = 1,
-                RequiredStage = Onikiri.Progression.GachaCurve.UnlockStage,
+                RequiredStage = Onikiri.Progression.ShopCurve.UnlockStage,
                 ScreenName = ShopPanelBuilder.PanelName
             }
         };
@@ -4302,6 +4281,7 @@ namespace Onikiri.EditorTools
 
                 var so = new SerializedObject(tabs[i]);
                 so.FindProperty("screen").objectReferenceValue = screen.gameObject;
+                so.FindProperty("requiredStage").intValue = spec.RequiredStage;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
 
@@ -4311,6 +4291,9 @@ namespace Onikiri.EditorTools
             RelinkQuestButton();
 
             WireScreenExclusivity();
+            var growth = MainSceneBuilder.FindBand("GrowthPanel");
+            var sheet = growth ? growth.GetComponentInChildren<Onikiri.UI.GrowthSheet>(true) : null;
+            if (sheet && sheet.panel) GrowthSheetBuilder.LinkOverlayPanels(sheet);
         }
 
         /**

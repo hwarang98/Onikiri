@@ -10,12 +10,7 @@ namespace Onikiri.UI
      * 게임에서 가장 빈도가 높은 UI다. 타격마다 하나씩 생기는데 공격속도가 성장 축이므로,
      * 전투의 다른 요소와 마찬가지로 풀링하며 타격마다 Instantiate하지 않는다.
      *
-     * 데미지 값은 **축약하지 않고 전체 자릿수로** 찍는다(NumberFormatter.FormatFull).
-     * HUD의 재화 표기와 갈라지는 유일한 자리이고, 이유는 그쪽 주석에 적어뒀다 -
-     * 잔고는 크기만 알면 되지만 타격은 크기의 변화가 곧 정보다.
-     *
-     * 경험치 흡수(ShowExp)만 예외로 축약을 쓴다. 획득량은 크기만 알면 되는
-     * 값이고(잔고와 같은 쪽), 날아가는 동안 읽혀야 하니 짧을수록 좋다.
+     * 열 자리를 넘는 피해는 전투와 HUD를 가리지 않도록 재화와 같은 단위로 축약한다.
      */
     public sealed class DamageNumberSpawner : MonoBehaviour
     {
@@ -47,6 +42,11 @@ namespace Onikiri.UI
         [SerializeField] private float mergeWindow = 0.3f;
 
         private ObjectPool<DamageNumber> pool;
+
+        internal static string BattleAmount(BigDouble value)
+        {
+            return value.Exponent >= 10 ? NumberFormatter.Format(value) : NumberFormatter.FormatFull(value);
+        }
 
         /**
          * @brief 대상별로 지금 떠 있는 팝업.
@@ -97,7 +97,7 @@ namespace Onikiri.UI
                     // 아니라 style을 보는 이유는, 이미 치명타로 올라간 숫자에 평타가
                     // 더해질 때마다 매번 크게 튀면 강조가 평범해지기 때문이다.
                     // 튀김은 '지금 무슨 일이 있었나'를 말한다
-                    existing.Merge(amount, NumberFormatter.FormatFull(total),
+                    existing.Merge(amount, BattleAmount(total),
                                    ColorFor(mergedStyle), FontSizeFor(mergedStyle),
                                    style != DamageStyle.Normal);
                     return;
@@ -118,7 +118,7 @@ namespace Onikiri.UI
                 return;
 
             var popup = pool.Get();
-            popup.Play(NumberFormatter.FormatFull(amount), anchored,
+            popup.Play(BattleAmount(amount), anchored,
                        ColorFor(style), FontSizeFor(style), amount, targetKey,
                        style != DamageStyle.Normal, Release);
 
@@ -258,7 +258,7 @@ namespace Onikiri.UI
             var popup = pool.Get();
             // 등장부터 튀긴다. 오의는 드물게 나오므로 등장 자체가 사건이고,
             // 평타 숫자가 계속 흐르는 화면에서 그 튀김이 눈에 걸리는 유일한 축이다
-            popup.Play(NumberFormatter.FormatFull(amount), anchored,
+            popup.Play(BattleAmount(amount), anchored,
                        tint, PixelFontSizes.ThaleahDamage * multiple, amount,
                        null, true, Release);
         }

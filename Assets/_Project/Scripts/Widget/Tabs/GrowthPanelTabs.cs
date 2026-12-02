@@ -81,6 +81,7 @@ namespace Onikiri.UI
          * 그것이 어느 시점에나 살 만하다.
          */
         private int selected;
+        public int SelectedIndex => selected;
 
         private CharacterLevel character;
 

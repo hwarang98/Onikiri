@@ -123,6 +123,7 @@ namespace Onikiri.EditorTools
                 pages[i] = BuildPage(content, system, font, Kinds[i]);
 
             BuildTabs(panel, font, pages);
+            GrowthSheetBuilder.StyleQuestPanel(panel);
 
             // 판은 꺼진 채로 저장된다. **플레이 화면의 퀘스트 아이콘이 켠다**
             // (#16) - 하단 탭이 아니다
@@ -215,7 +216,8 @@ namespace Onikiri.EditorTools
 
         private static float PageHeight(QuestKind kind)
         {
-            return QuestCatalog.Of(kind).Length * (RowHeight + RowGap);
+            int count = QuestCatalog.Of(kind).Length;
+            return count * RowHeight + Mathf.Max(0, count - 1) * RowGap;
         }
 
         private static float TallestPageHeight

@@ -59,9 +59,6 @@ namespace Onikiri.UI
 
         [SerializeField] private ScrollRect scroll;
 
-        /** 한 줄이 차지하는 세로 (행 높이 + 간격). 스크롤 길이 계산에 쓴다 */
-        [SerializeField] private float rowPitch = 158f;
-
         [Header("계열 색")]
         /**
          * @brief 선택된 탭의 바탕 틴트. **계열 색이고 SlashRgba에서 왔다.**
@@ -194,13 +191,15 @@ namespace Onikiri.UI
         {
             if (scroll == null || scroll.content == null) return;
 
-            int inFamily = 0;
-            int count = rows != null ? Mathf.Min(rows.Length, SkillCatalog.Count) : SkillCatalog.Count;
-            for (int i = 0; i < count; i++)
-                if ((int)SkillCatalog.Skills[i].Family == selected) inFamily++;
+            float height = 0f;
+            foreach (Transform child in scroll.content)
+            {
+                if (child.gameObject.activeSelf && child is RectTransform row)
+                    height = Mathf.Max(height, -row.offsetMin.y);
+            }
 
             var size = scroll.content.sizeDelta;
-            size.y = inFamily * rowPitch;
+            size.y = height;
             scroll.content.sizeDelta = size;
         }
     }

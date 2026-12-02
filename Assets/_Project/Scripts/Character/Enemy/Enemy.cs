@@ -35,12 +35,9 @@ namespace Onikiri.Battle
         private BigDouble maxHealth;
         private BigDouble goldReward;
         private BigDouble expReward;
-        private float groundY;
         private float targetX;
         private float hurtFlashRemaining;
 
-        /** 확대 배율과 틴트. 보스 유형에 따라 스폰 시점에 정해진다 */
-        private float bodyScale = 1f;
         private Color baseTint = Color.white;
 
         /** 공격 주기. 0이면 공격하지 않는다 (잡몹) */
@@ -221,8 +218,6 @@ namespace Onikiri.Battle
             // 잡몹 확대판 보스용. 정수 배율만 쓴다 - 픽셀 격자가 어긋나는 이유는
             // BossContentBuilder에 적어뒀다
             transform.localScale = new Vector3(scale, scale, 1f);
-            bodyScale = scale;
-            groundY = ground;
             targetX = spawnX;
             hurtFlashRemaining = 0f;
             CurrentState = State.Approaching;
@@ -241,7 +236,9 @@ namespace Onikiri.Battle
             // 값으로 적으면 반드시 한 번은 틀린다(Facing 머리 주석)
             spriteRenderer.flipX = def == null || Facing.Enemy(def.artFacesLeft);
 
-            transform.position = new Vector3(spawnX, RestingY(), 0f);
+            // 아트의 발 위치와 부유 높이는 소환할 때 맞춘다. 이후에는 부모 GroundAnchor가 지면의 높이 변화를 전달한다.
+            float spawnY = ground + def.hoverHeight - def.artBottomOffset * scale;
+            transform.position = new Vector3(spawnX, spawnY, 0f);
             PlayResting();
         }
 
@@ -505,6 +502,7 @@ namespace Onikiri.Battle
             if (position.x > targetX + 0.001f)
             {
                 position.x = Mathf.Max(targetX, position.x - step);
+                transform.position = position;
                 CurrentState = State.Approaching;
             }
             else
@@ -516,9 +514,6 @@ namespace Onikiri.Battle
             // 곧 걷는지 여부이므로, 그 판정을 내린 자리에서 클립을 바꾸는 것이
             // 두 값이 어긋날 수 없는 유일한 배치다
             if (CurrentState != wasState) PlayResting();
-
-            position.y = RestingY();
-            transform.position = position;
         }
 
         /**
@@ -714,19 +709,6 @@ namespace Onikiri.Battle
             if (handler != null) handler(this);
         }
 
-        /**
-         * @brief 가장 아래 그려진 픽셀이 지면에서 정확히 hoverHeight 만큼 뜨는 월드 Y.
-         *
-         * 스프라이트 피벗은 아트가 아니라 캔버스 가장자리이고, 요괴마다 캔버스 안에서
-         * 그려지는 높이가 다르다. 그래서 측정해 둔 오프셋을 여기서 다시 빼준다.
-         */
-        private float RestingY()
-        {
-            // 보정값에 배율을 곱한다. artBottomOffset은 배율 1의 스프라이트에서
-            // 측정한 값이라, 확대판 보스에 그대로 쓰면 발이 지면에 파묻힌다
-            return groundY + definition.hoverHeight - definition.artBottomOffset * bodyScale;
-        }
-
         /** 스포너가 필드를 비울 때 쓰는 강제 초기화 */
         public void Deactivate()
         {
@@ -740,7 +722,6 @@ namespace Onikiri.Battle
             // 풀로 돌아가는 인스턴스는 확대판 보스였을 수 있다. 배율과 틴트를
             // 되돌리지 않으면 다음에 잡몹으로 재사용될 때 두 배 크기의 물든
             // 요괴가 나온다
-            bodyScale = 1f;
             baseTint = Color.white;
             AttackDamage = 0d;
             swingStarted = false;

@@ -123,6 +123,44 @@ namespace Onikiri.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator NotePlate_FollowsRevealedRowsAcrossPulls()
+        {
+            var popup = Object.FindFirstObjectByType<GachaResultPopup>(FindObjectsInactive.Include);
+            var visual = popup.transform.Find("Visual");
+            var plate = (RectTransform)visual.Find("NotePlate");
+            var row = (RectTransform)visual.Find("Note0");
+            float padding = plate.anchoredPosition.y - row.anchoredPosition.y;
+
+            var downgraded = Overflow();
+            downgraded.Downgraded = true;
+            var results = new List<GachaSystem.PullResult> { downgraded, downgraded, downgraded };
+            popup.Show(results, YodoSystem.Instance);
+            Assert.IsFalse(plate.gameObject.activeInHierarchy, "공개 전 빈 배경");
+            popup.RevealAll();
+            Assert.AreEqual(3, popup.NoteTexts().Count);
+            Assert.IsTrue(plate.gameObject.activeInHierarchy);
+            Assert.AreEqual(3 * row.rect.height + 2 * padding, plate.rect.height, 0.01f);
+
+            popup.Show(new List<GachaSystem.PullResult> { Overflow() }, YodoSystem.Instance);
+            popup.RevealAll();
+            Assert.IsTrue(plate.gameObject.activeInHierarchy);
+            Assert.AreEqual(row.rect.height + 2 * padding, plate.rect.height, 0.01f);
+
+            popup.Show(new List<GachaSystem.PullResult> { Plain() }, YodoSystem.Instance);
+            popup.RevealAll();
+            Assert.IsEmpty(popup.NoteTexts());
+            Assert.IsFalse(plate.gameObject.activeInHierarchy, "일반 요도 결과에 빈 배경");
+
+            popup.Close();
+            var xp = new SkillGachaSystem.PullResult { Outcome = SkillGachaCurve.Outcome.XpSmall, Xp = 6 };
+            popup.Show(new List<SkillGachaSystem.PullResult> { xp }, SkillSystem.Instance);
+            popup.RevealAll();
+            Assert.IsEmpty(popup.NoteTexts());
+            Assert.IsFalse(plate.gameObject.activeInHierarchy, "일반 오의 결과에 빈 배경");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator OverflowTile_GetsOneNoteLine()
         {
             var popup = Object.FindFirstObjectByType<GachaResultPopup>(FindObjectsInactive.Include);

@@ -131,6 +131,22 @@ namespace Onikiri.UI
 
         private void Start()
         {
+            if (menuButton != null) menuButton.onClick.AddListener(ToggleMenu);
+            if (scroll && enhance)
+            {
+                var list = new System.Collections.Generic.List<RectTransform>();
+                var names = new System.Collections.Generic.List<string>();
+                foreach (RectTransform child in enhance)
+                    if (child.name.StartsWith("Category"))
+                    {
+                        list.Add(child);
+                        names.Add(child.GetComponentInChildren<TMP_Text>(true).text);
+                    }
+                headings = list.ToArray(); titles = names.ToArray();
+                scroll.onValueChanged.AddListener(RefreshSection);
+                RefreshSection(Vector2.zero);
+            }
+            CloseMenu();
             if (choices == null) return;
 
             for (int i = 0; i < choices.Length; i++)
@@ -145,8 +161,50 @@ namespace Onikiri.UI
             Refresh();
         }
 
+        [SerializeField] private Button menuButton;
+        [SerializeField] private GameObject menuOptions;
+        [SerializeField] private TMP_Text menuLabel;
+
+        [SerializeField] private TMP_Text sectionTitle;
+        [SerializeField] private ScrollRect scroll;
+        [SerializeField] private RectTransform enhance;
+        private RectTransform[] headings;
+        private string[] titles;
+
+        private void RefreshSection(Vector2 unused)
+        {
+            if (!sectionTitle || !enhance || headings == null) return;
+            if (!enhance.gameObject.activeInHierarchy) { sectionTitle.text = "성장"; return; }
+            string title = "공격";
+            float offset = scroll.content.anchoredPosition.y;
+            for (int i = 0; i < headings.Length; i++)
+                if (headings[i] && offset >= -headings[i].offsetMax.y) title = titles[i];
+            sectionTitle.text = title;
+        }
+
+        public void CloseMenu()
+        {
+            if (menuOptions != null) menuOptions.SetActive(false);
+            UpdateMenuLabel();
+        }
+
+        private void ToggleMenu()
+        {
+            menuOptions.SetActive(!menuOptions.activeSelf);
+            UpdateMenuLabel();
+        }
+
+        private void UpdateMenuLabel()
+        {
+            if (menuLabel != null)
+                menuLabel.text = "×" + Current + (menuOptions.activeSelf ? "  ▲" : "  ▼");
+        }
+
+        private void OnDisable() { CloseMenu(); }
+
         private void OnEnable()
         {
+            RefreshSection(Vector2.zero);
             // 탭을 다시 열 때도 칩 색이 맞아야 한다. 배수는 static이라 이 줄이
             // 꺼져 있는 동안에도 살아 있고, 켜질 때 화면만 따라오면 된다
             Refresh();
@@ -154,6 +212,8 @@ namespace Onikiri.UI
 
         private void OnDestroy()
         {
+            if (scroll) scroll.onValueChanged.RemoveListener(RefreshSection);
+            if (menuButton != null) menuButton.onClick.RemoveListener(ToggleMenu);
             if (choices == null) return;
             foreach (var choice in choices)
                 if (choice.button != null) choice.button.onClick.RemoveAllListeners();
@@ -168,6 +228,7 @@ namespace Onikiri.UI
 
             Current = count;
             PlayerPrefs.SetInt(PrefsKey, count);
+            CloseMenu();
 
             Refresh();
 

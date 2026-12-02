@@ -33,6 +33,9 @@ namespace Onikiri.UI
         [SerializeField] private Color onColor = new Color32(0xF6, 0xE5, 0xBF, 0xFF);
         [SerializeField] private Color offColor = new Color32(0x8A, 0x7F, 0x9B, 0xFF);
 
+        [SerializeField] private Image switchTrack;
+        [SerializeField] private RectTransform thumb;
+
         private void Start()
         {
             if (button != null) button.onClick.AddListener(Toggle);
@@ -63,6 +66,11 @@ namespace Onikiri.UI
 
             bool on = system != null && system.AutoCast;
             label.text = on ? onText : offText;
+            if (switchTrack != null && thumb != null)
+            {
+                switchTrack.color = on ? new Color32(186, 64, 66, 255) : new Color32(76, 82, 98, 255);
+                thumb.anchoredPosition = new Vector2(on ? -20 : -62, 0);
+            }
             label.color = on ? onColor : offColor;
         }
     }

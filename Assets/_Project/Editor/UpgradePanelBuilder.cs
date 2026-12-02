@@ -449,7 +449,8 @@ namespace Onikiri.EditorTools
         /** 성장 패널 직속에 있어도 되는 것. 그 외는 잔재다 */
         public static readonly string[] PanelChildNames =
         {
-            "Viewport", TopTabBarName, ExpStripName, LevelHeaderName, BatchRowName
+            "Viewport", TopTabBarName, ExpStripName, LevelHeaderName, BatchRowName,
+            "SheetHandle", "SkillDock", "QuickTrain"
         };
 
         // 1080 폭 캔버스 기준 배치값. 55pt 글자가 들어가야 하므로 줄 높이는 넉넉히 준다

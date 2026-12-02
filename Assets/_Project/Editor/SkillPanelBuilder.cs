@@ -84,9 +84,6 @@ namespace Onikiri.EditorTools
         /** 칩 아이콘. 16px 아트의 정수배여야 한다(UiIcons.Size와 같은 규칙) */
         private const float SlotIconSize = 80f;
 
-        /** 목록 아래 여백. 마지막 줄이 띠 끝에 붙어 잘린 것처럼 보이지 않게 */
-        private const float BottomPadding = 12f;
-
         public const string SlotRowName = "Slots";
         public const string ViewportName = "Viewport";
         public const string ContentName = "Content";
@@ -201,6 +198,7 @@ namespace Onikiri.EditorTools
             BuildFamilyTabs(panel, font, rows);
 
             PruneStrays(panel);
+            GrowthSheetBuilder.StyleSkillPanel(panel);
             VerifyPanelFits();
 
             // 씬에는 꺼진 채로 저장된다. 하단 탭이 켠다 - 처음 켠 플레이어가
@@ -1919,19 +1917,28 @@ namespace Onikiri.EditorTools
                     int count = SkillCatalog.CountOf(family);
                     if (count > longest) longest = count;
                 }
-                return longest * RowPitch;
+                return Mathf.Max(0f, longest * RowPitch - RowGap);
             }
         }
+
+        internal static void FitViewport(RectTransform viewport)
+        {
+            viewport.anchorMin = Vector2.zero;
+            viewport.anchorMax = Vector2.one;
+            viewport.pivot = new Vector2(0.5f, 1f);
+            viewport.offsetMin = Vector2.zero;
+            viewport.offsetMax = new Vector2(0f, -ListTop);
+        }
+
+        private const float ListTop = TopPadding + HeaderHeight + HeaderGap + SlotRowHeight
+                                      + SlotRowGap + FamilyTabHeight + FamilyTabGap;
 
         /** 스크롤 창의 높이. 띠에서 머리글·슬롯 줄·계열 탭을 뺀 나머지 */
         private static float ViewportHeight
         {
             get
             {
-                return BandHeight - TopPadding - HeaderHeight - HeaderGap
-                       - SlotRowHeight - SlotRowGap
-                       - FamilyTabHeight - FamilyTabGap
-                       - BottomPadding;
+                return BandHeight - ListTop;
             }
         }
 
@@ -1980,18 +1987,8 @@ namespace Onikiri.EditorTools
             viewportObject.transform.SetParent(panel, false);
 
             var viewport = (RectTransform)viewportObject.transform;
-            viewport.anchorMin = new Vector2(0f, 1f);
-            viewport.anchorMax = new Vector2(1f, 1f);
-            viewport.pivot = new Vector2(0.5f, 1f);
-            viewport.offsetMin = Vector2.zero;
-            viewport.offsetMax = Vector2.zero;
-            viewport.sizeDelta = new Vector2(0f, ViewportHeight);
-            viewport.anchoredPosition = new Vector2(0f,
-                -(TopPadding + HeaderHeight + HeaderGap + SlotRowHeight + SlotRowGap
-                  + FamilyTabHeight + FamilyTabGap));
+            FitViewport(viewport);
 
-            // 마스크가 있어야 목록이 슬롯 줄 위로 삐져 나오지 않는다.
-            // RectMask2D는 이미지를 요구하지 않아 바탕을 한 겹 덜 그린다
             viewportObject.AddComponent<RectMask2D>();
 
             var contentObject = new GameObject(ContentName, typeof(RectTransform));
@@ -2093,7 +2090,6 @@ namespace Onikiri.EditorTools
 
             so.FindProperty("scroll").objectReferenceValue =
                 panel.gameObject.GetComponent<ScrollRect>();
-            so.FindProperty("rowPitch").floatValue = RowPitch;
             so.FindProperty("selectedText").colorValue = TextColor;
             so.FindProperty("unselectedText").colorValue = DimColor;
             so.FindProperty("unselectedTint").colorValue = UiSkin.Chrome;
@@ -2614,7 +2610,7 @@ namespace Onikiri.EditorTools
             image.raycastTarget = false;
         }
 
-        private static Color TintOf(SkillFamily family)
+        internal static Color TintOf(SkillFamily family)
         {
             int index = (int)family;
             return index >= 0 && index < FamilyTints.Length ? FamilyTints[index] : UiSkin.Chrome;

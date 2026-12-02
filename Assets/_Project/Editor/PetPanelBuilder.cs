@@ -132,6 +132,7 @@ namespace Onikiri.EditorTools
                 BuildCard(content, system, font, i);
 
             // 판은 꺼진 채로 저장된다. 하단 탭이 켠다 - 스킬·퀘스트·장비와 같은 규칙
+            GrowthSheetBuilder.StyleCompanionPanel(panel);
             panel.gameObject.SetActive(false);
 
             Debug.Log(string.Format(

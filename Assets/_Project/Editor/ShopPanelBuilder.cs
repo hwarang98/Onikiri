@@ -61,12 +61,9 @@ namespace Onikiri.EditorTools
          * 소환 레벨 바. 확률표는 "확률" 버튼 뒤(GachaRatePopup)로, 무료는 1회 /
          * 10회 버튼의 문구로 갔다.
          *
-         * 316 x 2 + 간격 12 = 644px이 뷰포트 646px 안이다 - 두 배너가 **스크롤
-         * 없이** 한 화면에 선다(VerifyRowsFit이 잰다). 행 안의 세로 배치:
-         *
-         *   16 여백 · 52 제목 · 12 · 116 버튼 · 18 · 48 바 · 46 여백 = 316
+         * 두 소환 배너가 기본 화면에 함께 들어가는지 VerifyRowsFit에서 검사한다.
          */
-        private const float BannerRowHeight = 316f;
+        private const float BannerRowHeight = 282f;
 
         /** 배너 행의 큰 아이콘. 16px 아이콘의 10배 = 행 높이의 51% (224는 버튼을 밀어 너무 컸다 - 실기 피드백) */
         private const float BannerIconSize = 160f;
@@ -191,7 +188,7 @@ namespace Onikiri.EditorTools
             {
                 // 배너 행 둘 + 광고 + 보석 팩들. 69단계에 무료 줄 둘이 버튼으로 들어갔다
                 return 2f * (BannerRowHeight + RowGap)
-                     + (1 + Packs.Length) * (RowHeight + RowGap);
+                     + (1 + Packs.Length) * (RowHeight + RowGap) - RowGap;
             }
         }
 
@@ -277,8 +274,9 @@ namespace Onikiri.EditorTools
             // (41단계 규칙). 문구 형식은 LockedTab.Requirement와 같은 말이어야
             // 한다 - 탭과 배너가 다른 문장으로 같은 조건을 말하면 두 규칙이 된다
             LockBannerBuilder.Build(header, font,
-                                    GachaCurve.UnlockStage + "스테이지 도달 시 해금",
-                                    1, GachaCurve.UnlockStage);
+                                    ShopCurve.UnlockStage + "스테이지 도달 시 해금",
+                                    1, ShopCurve.UnlockStage);
+            GrowthSheetBuilder.StyleShopPanel(panel);
 
             panel.gameObject.SetActive(false);
 
@@ -1119,6 +1117,7 @@ namespace Onikiri.EditorTools
             so.FindProperty("titleCaptionFont").objectReferenceValue = UiFonts.Caption;
             so.FindProperty("overlayButton").objectReferenceValue = overlayButton;
             so.FindProperty("grid").objectReferenceValue = grid;
+            so.FindProperty("notePlate").objectReferenceValue = plateRect;
             so.FindProperty("confirmButton").objectReferenceValue = confirm;
             so.FindProperty("repullButton").objectReferenceValue = repull;
             so.FindProperty("repullBackground").objectReferenceValue = repullImage;
@@ -1627,6 +1626,18 @@ namespace Onikiri.EditorTools
             costLabel.text = cost;
 
             return button;
+        }
+
+        internal static void FitShopRows(RectTransform content)
+        {
+            float top = 0f;
+            foreach (Transform row in content)
+            {
+                float height = row.Find("Single") ? BannerRowHeight : RowHeight;
+                Place(row.gameObject, top, height);
+                top += height + RowGap;
+            }
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(0f, top - RowGap));
         }
 
         private static void Place(GameObject go, float top, float height)
